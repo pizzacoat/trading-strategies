@@ -1,6 +1,11 @@
 # lab/ issues found while testing 004
 
-`lab/` was not edited. Each issue below has a workaround inside this strategy folder.
+> **Status: all fixed in `lab/` on 2026-12-01**, with regression tests in `tests/test_lab.py`.
+> Statistics now use excess-of-cash returns, never-trading variants score Sharpe 0, the in-sample/holdout split no longer overlaps, purge/embargo are set per strategy, and cost-model volatility uses past data only.
+> Re-running 004 on the fixed lab gives the same headline results and the same 1/9 verdict. The lab's own PBO is now 0.236 with an IS→OOS slope of −0.74, instead of −∞/NaN.
+> The README and results in this folder are kept as originally run. The cost-model look-ahead (#3) turned out to have no effect: market impact also needs 20 days of volume history, so it was already zero on the days affected.
+
+`lab/` was not edited during this test. Each issue below had a workaround inside this strategy folder.
 
 ## 1. Idle cash earns T-bills, but Sharpe / t-stat / alpha aren't measured in excess of cash (material)
 

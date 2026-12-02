@@ -62,13 +62,14 @@ The square-root impact model is the standard form in institutional pre-trade cos
 ### Holding costs
 - Short positions pay a borrow fee (default 50 bp/yr, general collateral).
 - Leverage above 1× pays the cash rate plus a financing spread.
-- Idle cash earns the T-bill rate (^IRX), so a strategy that's mostly in cash isn't unfairly penalised against buy-and-hold.
+- Idle cash earns the T-bill rate (^IRX), so the equity curve reflects what an account would actually earn.
+- **Every statistic is computed on excess returns** (strategy return minus the T-bill rate), as is standard. Otherwise a strategy that sits in cash would show a near-infinite Sharpe from interest alone. A unit test checks that an all-cash strategy scores a Sharpe of 0.
 
 The report shows gross return, trading costs and holding costs separately, so you can see exactly how much of the edge execution eats.
 
 ## 3. The holdout
 
-Before anything else, a date `oos_start` is fixed. **Everything after it is the holdout**: no parameter is chosen, no idea is tweaked, nothing is looked at using that data. All of stages 4–5 run on pre-holdout data only. The holdout is evaluated once, at the end.
+Before anything else, a date `oos_start` is fixed. **Everything from that date on is the holdout**, and in-sample is strictly every day before it, with no overlap: no parameter is chosen, no idea is tweaked, nothing is looked at using that data. All of stages 4–5 run on pre-holdout data only. The holdout is evaluated once, at the end.
 
 Once you've looked at holdout results and gone back to change the strategy, the holdout is contaminated. Record that in `extra_trials`.
 
@@ -78,7 +79,9 @@ A single in-sample/out-of-sample split is one roll of the dice. These methods re
 
 **Walk-forward optimisation:** train on 5 years, pick the best parameters, trade them for the next year, roll forward, repeat. The stitched test years form a genuine out-of-sample track record, which shows how the *parameter selection process* performs, not just one parameter set.
 
-**Purged k-fold CV** (López de Prado, ch. 7): standard k-fold CV leaks information in finance because returns are autocorrelated and positions overlap in time. Purging removes training observations right before each test fold, and an **embargo** removes observations right after it, so the model can't learn from data entangled with the test period.
+**Purged k-fold CV** (López de Prado, ch. 7): standard k-fold CV leaks information in finance because returns are autocorrelated and positions overlap in time. Purging removes training observations right before each test fold, and an **embargo** removes observations right after it, so the model can't learn from data entangled with the test period. Both are set per strategy (`purge=`, `embargo=` in `full_report`) and should be at least the longest holding period. Walk-forward applies the same purge at the end of each training window.
+
+A parameter set that never trades in a window scores a Sharpe of **0**, not "worst". Doing nothing is neutral, and ranking it below a losing variant would distort selection and the overfitting statistics below.
 
 **Combinatorial Purged CV (CPCV)** (López de Prado, ch. 12): split history into N groups and test on every combination of k groups. This produces many complete out-of-sample backtest **paths** (5 paths with N=6, k=2) instead of one. The output is a *distribution* of Sharpe ratios. A strategy that's profitable on 1 of 5 paths is luck; one that's profitable on 5 of 5 is much more credible.
 

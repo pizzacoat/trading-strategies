@@ -44,13 +44,20 @@ def trial_returns(strategy, data: MarketData, param_grid: dict, **run_kwargs) ->
     cols = {}
     for p in param_combos(param_grid):
         res = run(data, strategy(data, **p), params=p, **run_kwargs)
-        cols[_key(p)] = res.returns
+        cols[_key(p)] = res.excess_returns
     return pd.DataFrame(cols)
 
 
 def _score(r: pd.Series) -> float:
+    """Sharpe used for parameter selection. A variant that never trades (zero
+    variance) scores 0, not -inf: 'did nothing' must not rank below 'lost money'."""
     s = M.sharpe(r)
-    return -np.inf if np.isnan(s) else s
+    return 0.0 if np.isnan(s) else s
+
+
+def before(df, oos_start):
+    """Rows strictly before oos_start (no overlap with the holdout)."""
+    return df[df.index < pd.Timestamp(oos_start)]
 
 
 # ---------------------------------------------------------------- 1. walk-forward
@@ -64,11 +71,14 @@ class WalkForwardResult:
 
 def walk_forward(strategy, data: MarketData, param_grid: dict,
                  train_years: float = 5, test_years: float = 1,
-                 anchored: bool = False, trials: pd.DataFrame | None = None,
+                 anchored: bool = False, purge: int = 20,
+                 trials: pd.DataFrame | None = None,
                  **run_kwargs) -> WalkForwardResult:
     """Rolling (or anchored/expanding) walk-forward optimisation.
     Optimise on [train], trade the winner on the next [test], roll forward.
-    The stitched test segments are a genuine out-of-sample track record."""
+    The last `purge` days of each training window are dropped so positions
+    still open at the boundary can't leak into the test period. Set purge to
+    at least the strategy's maximum holding period (in trading days)."""
     trials = trials if trials is not None else trial_returns(strategy, data, param_grid, **run_kwargs)
     idx = trials.index
     tr, te = int(train_years * TRADING_DAYS), int(test_years * TRADING_DAYS)
@@ -76,7 +86,7 @@ def walk_forward(strategy, data: MarketData, param_grid: dict,
     start = 0
     while start + tr < len(idx):
         train_lo = 0 if anchored else start
-        train = trials.iloc[train_lo:start + tr]
+        train = trials.iloc[train_lo:max(train_lo + 1, start + tr - purge)]
         test = trials.iloc[start + tr:start + tr + te]
         best = train.apply(_score).idxmax()
         pieces.append(test[best])
@@ -88,7 +98,7 @@ def walk_forward(strategy, data: MarketData, param_grid: dict,
     oos = pd.concat(pieces)
     return WalkForwardResult(oos, pd.DataFrame(rows),
                              M.summary(oos, n_trials=trials.shape[1],
-                                       trial_sharpes=list(trials.apply(M.sharpe))))
+                                       trial_sharpes=list(trials.apply(M.sharpe).fillna(0.0))))
 
 
 # ---------------------------------------------------------------- 2. purged k-fold / CPCV
@@ -194,7 +204,8 @@ def pbo(trials: pd.DataFrame, n_blocks: int = 16) -> dict:
     def sr(ids):
         cnt = C[ids].sum(); m = S1[ids].sum(0) / cnt
         v = S2[ids].sum(0) / cnt - m ** 2
-        return np.where(v > 0, m / np.sqrt(np.maximum(v, 1e-18)), -np.inf) * np.sqrt(TRADING_DAYS)
+        # zero-variance (never traded in this half) scores 0, not -inf
+        return np.where(v > 1e-20, m / np.sqrt(np.maximum(v, 1e-20)), 0.0) * np.sqrt(TRADING_DAYS)
 
     logits, d = [], []
     allb = set(range(n_blocks))
@@ -253,7 +264,7 @@ def permutation_test(strategy, data: MarketData, params: dict | None = None,
     target = strategy(data, **params)
     if isinstance(target, pd.Series):
         target = target.to_frame(data.close.columns[0])
-    real = M.sharpe(run(data, target, **run_kwargs).returns)
+    real = M.sharpe(run(data, target, **run_kwargs).excess_returns)
     rng = np.random.default_rng(seed)
     n = len(target)
     starts = np.arange(0, n, block)
@@ -296,7 +307,7 @@ def cost_stress(strategy, data: MarketData, params: dict | None = None,
     target = strategy(data, **params)
     rows = {}
     for m in multipliers:
-        r = run(data, target, costs=base.scaled(m), **run_kwargs).returns
+        r = run(data, target, costs=base.scaled(m), **run_kwargs).excess_returns
         rows[f"{m}x costs"] = {"Sharpe": M.sharpe(r), "CAGR": M.cagr(r)}
     return pd.DataFrame(rows).T.round(3)
 
@@ -309,7 +320,7 @@ def delay_test(strategy, data: MarketData, params: dict | None = None,
     target = strategy(data, **params)
     rows = {}
     for L in lags:
-        r = run(data, target, lag=L, **run_kwargs).returns
+        r = run(data, target, lag=L, **run_kwargs).excess_returns
         rows[f"lag {L}"] = {"Sharpe": M.sharpe(r), "CAGR": M.cagr(r)}
     return pd.DataFrame(rows).T.round(3)
 

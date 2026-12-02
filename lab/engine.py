@@ -65,17 +65,45 @@ class Result:
     turnover: pd.Series           # sum |trade| per day
     benchmark: pd.Series
     params: dict = field(default_factory=dict)
+    rf: pd.Series | None = None   # daily risk-free rate used for cash interest
 
     @property
     def equity(self) -> pd.Series:
         return (1 + self.returns).cumprod()
 
+    @property
+    def _rf(self) -> pd.Series:
+        if self.rf is None:
+            return pd.Series(0.0, index=self.returns.index)
+        return self.rf.reindex(self.returns.index).fillna(0.0)
+
+    @property
+    def excess_returns(self) -> pd.Series:
+        """Net returns minus the risk-free rate. ALL statistics (Sharpe, t-stats,
+        PSR/DSR, alpha, validation) are computed on this, so a strategy that sits in
+        cash earning T-bills scores a Sharpe of ~0, not a fake edge."""
+        return self.returns - self._rf
+
+    @property
+    def benchmark_excess(self) -> pd.Series:
+        return self.benchmark - self._rf
+
     def slice(self, start=None, end=None) -> "Result":
+        """Label-based slice, inclusive at both ends (pandas .loc semantics)."""
         s = slice(start, end)
         return Result(self.name, self.returns.loc[s], self.gross_returns.loc[s],
                       self.trading_costs.loc[s], self.holding_costs.loc[s],
                       self.weights.loc[s], self.turnover.loc[s], self.benchmark.loc[s],
-                      self.params)
+                      self.params, None if self.rf is None else self.rf.loc[s])
+
+    def split(self, oos_start) -> tuple["Result", "Result"]:
+        """Non-overlapping split: in-sample = dates < oos_start, holdout = dates >= oos_start."""
+        ts = pd.Timestamp(oos_start)
+        idx = self.returns.index
+        before, after = idx[idx < ts], idx[idx >= ts]
+        ins = self.slice(before[0], before[-1]) if len(before) else self.slice(ts, ts - pd.Timedelta(days=1))
+        oos = self.slice(after[0], after[-1]) if len(after) else self.slice(ts, ts - pd.Timedelta(days=1))
+        return ins, oos
 
 
 def run(
@@ -132,7 +160,10 @@ def run(
     trades = pd.DataFrame(trades, index=close.index, columns=close.columns)
 
     gross_ret = (W * rets).sum(axis=1)
-    vol = rets.rolling(20).std().shift(1).bfill()
+    # cost-model volatility uses past data only: 20d rolling std, falling back to the
+    # expanding std (also past-only) early on, then a conservative 2%/day before any history
+    past = rets.shift(1)
+    vol = past.rolling(20).std().fillna(past.expanding(min_periods=2).std()).fillna(0.02)
     tc = costs.trading_cost(trades, capital, vol, data.adv_notional()).sum(axis=1)
     hc = costs.holding_cost(W, data.rf_daily())
     net = gross_ret - tc - hc
@@ -142,7 +173,7 @@ def run(
     benchmark = benchmark.reindex(net.index).fillna(0.0)
 
     return Result(name, net, gross_ret, tc, hc, W, trades.abs().sum(axis=1),
-                  benchmark, params or {})
+                  benchmark, params or {}, data.rf_daily())
 
 
 def backtest(strategy, data: MarketData, params: dict | None = None, **run_kwargs) -> Result:

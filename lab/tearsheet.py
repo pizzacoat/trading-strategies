@@ -40,8 +40,8 @@ def _charts(res, oos_start, out: Path):
             a.axvline(pd.Timestamp(oos_start), color="k", ls=":", lw=1)
     dd = M.drawdown_series(r)
     ax[1].fill_between(dd.index, dd, 0, alpha=0.5); ax[1].set_title("Drawdown")
-    ax[2].plot(V.rolling_sharpe(r)); ax[2].axhline(0, color="k", lw=0.5)
-    ax[2].set_title("Rolling 1y Sharpe")
+    ax[2].plot(V.rolling_sharpe(res.excess_returns)); ax[2].axhline(0, color="k", lw=0.5)
+    ax[2].set_title("Rolling 1y Sharpe (excess of cash)")
     ax[3].hist(r[r != 0], bins=100); ax[3].set_title("Daily return distribution")
     fig.tight_layout(); fig.savefig(out / "equity.png", dpi=110); plt.close(fig)
 
@@ -59,13 +59,20 @@ def _charts(res, oos_start, out: Path):
 def full_report(strategy, data: MarketData, param_grid: dict, out_dir: str,
                 oos_start: str, benchmark: pd.Series | None = None,
                 factors: pd.DataFrame | None = None, costs: CostModel | None = None,
-                extra_trials: int = 0, title: str | None = None, **run_kwargs) -> dict:
+                extra_trials: int = 0, title: str | None = None,
+                purge: int = 20, embargo: int = 20, **run_kwargs) -> dict:
     """Runs the whole validation stack and writes report.md, equity.png, monthly.png.
 
     oos_start    : data from here on is the HOLDOUT. Parameters are chosen on data
                    before it only. Set it before you look at anything.
     extra_trials : variants you tried outside this grid (other ideas, earlier
                    versions). Counted in the Deflated Sharpe Ratio. Be honest.
+    purge/embargo: trading days removed around test folds in walk-forward and CV.
+                   Set purge to at least the strategy's longest holding period.
+    factors      : factor returns for attribution, as EXCESS returns (minus cash).
+                   Defaults to the benchmark in excess of the risk-free rate.
+
+    All statistics use returns in excess of the risk-free rate (Result.excess_returns).
     """
     out = Path(out_dir); out.mkdir(parents=True, exist_ok=True)
     costs = costs or CostModel()
@@ -73,19 +80,19 @@ def full_report(strategy, data: MarketData, param_grid: dict, out_dir: str,
 
     trials = V.trial_returns(strategy, data, param_grid, **kw)
     n_trials = trials.shape[1] + extra_trials
-    trial_srs = list(trials.loc[:oos_start].apply(M.sharpe))
+    pre = V.before(trials, oos_start)          # strictly before the holdout
+    trial_srs = list(pre.apply(M.sharpe).fillna(0.0))
 
     # 1. choose params on pre-holdout data only
-    is_trials = trials.loc[:oos_start].iloc[:-1]
-    best_key = is_trials.apply(V._score).idxmax()
+    best_key = pre.apply(V._score).idxmax()
     best = V.param_combos(param_grid)[list(trials.columns).index(best_key)]
     res = run(data, strategy(data, **best), params=best, **kw)
-    ins, oos = res.slice(None, oos_start), res.slice(oos_start, None)
+    ins, oos = res.split(oos_start)            # non-overlapping
 
     headline = pd.DataFrame({
-        "In-sample": M.summary(ins.returns, n_trials, trial_srs),
-        "Holdout (OOS)": M.summary(oos.returns, n_trials, trial_srs),
-        "Benchmark OOS": M.summary(oos.benchmark),
+        "In-sample": M.summary(ins.excess_returns, n_trials, trial_srs),
+        "Holdout (OOS)": M.summary(oos.excess_returns, n_trials, trial_srs),
+        "Benchmark OOS": M.summary(oos.benchmark_excess),
     })
     costs_tbl = pd.DataFrame({
         "Gross return (ann.)": [res.gross_returns.mean() * 252],
@@ -96,12 +103,11 @@ def full_report(strategy, data: MarketData, param_grid: dict, out_dir: str,
     }).T.rename(columns={0: "value"}).round(4)
 
     # 2. validation on pre-holdout history only (holdout stays untouched)
-    pre = trials.loc[:oos_start].iloc[:-1]
-    wf = V.walk_forward(strategy, data, param_grid, trials=pre)
-    pk = V.purged_kfold(strategy, data, param_grid, trials=pre)
-    cv = V.cpcv(strategy, data, param_grid, trials=pre)
+    wf = V.walk_forward(strategy, data, param_grid, purge=purge, trials=pre)
+    pk = V.purged_kfold(strategy, data, param_grid, purge=purge, embargo=embargo, trials=pre)
+    cv = V.cpcv(strategy, data, param_grid, purge=purge, embargo=embargo, trials=pre)
     pb = V.pbo(pre) if pre.shape[1] > 1 else {"PBO": "n/a (single variant)"}
-    boot = V.stationary_bootstrap(oos.returns)
+    boot = V.stationary_bootstrap(oos.excess_returns)
     perm = V.permutation_test(strategy, data, best, **kw)
     sens = V.parameter_sensitivity(pre)
     cstress = V.cost_stress(strategy, data, best, base=costs, benchmark=benchmark, **run_kwargs)
@@ -109,9 +115,9 @@ def full_report(strategy, data: MarketData, param_grid: dict, out_dir: str,
                          **{k: v for k, v in run_kwargs.items() if k != "lag"})
     mkt_px = data.close.mean(axis=1) if benchmark is None else (1 + benchmark).cumprod()
     mkt_r = data.returns.mean(axis=1) if benchmark is None else benchmark
-    regimes = V.regime_breakdown(res.returns, mkt_px, mkt_r)
-    fac = factors if factors is not None else res.benchmark.rename("market")
-    ab = M.alpha_beta(res.returns, fac)
+    regimes = V.regime_breakdown(res.excess_returns, mkt_px, mkt_r)
+    fac = factors if factors is not None else res.benchmark_excess.rename("market")
+    ab = M.alpha_beta(res.excess_returns, fac)
 
     _charts(res, oos_start, out)
 
@@ -136,6 +142,7 @@ def full_report(strategy, data: MarketData, param_grid: dict, out_dir: str,
 **Selected params (chosen on data before {oos_start}):** `{best_key}`
 **Variants tested:** {trials.shape[1]} in grid + {extra_trials} declared elsewhere = **{n_trials} trials**
 **Checks passed:** {passed}/{len(checks)}
+*All statistics are on returns in excess of the risk-free rate. Purge / embargo: {purge} / {embargo} trading days.*
 
 {check_md}
 
