@@ -30,7 +30,7 @@ lab/
   data.py            Yahoo Finance loader with local cache
 strategies/
   _TEMPLATE.md
-  NNN-name/          README.md (write-up) · strategy.py · report.md · charts
+  NNN-name/          README.md (write-up) · code/ · results/ (report.md, charts, CSVs)
 tests/               engine + validation sanity checks (no look-ahead, PBO on noise, etc.)
 ```
 
@@ -51,7 +51,7 @@ lab.tearsheet.full_report(
     my_strategy, data,
     param_grid={"lookback": [20, 50, 100, 200]},
     oos_start="2018-01-01",              # locked holdout
-    out_dir="strategies/005-my-idea",
+    out_dir="strategies/005-my-idea/results",
     extra_trials=0,                      # variants tried outside this grid
 )
 ```

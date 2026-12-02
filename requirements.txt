@@ -4,3 +4,7 @@ scipy>=1.10
 yfinance>=0.2.40
 matplotlib>=3.7
 tabulate>=0.9
+# only needed for the legacy scripts in strategies/002 and 003
+statsmodels>=0.14
+requests>=2.31
+lxml>=4.9

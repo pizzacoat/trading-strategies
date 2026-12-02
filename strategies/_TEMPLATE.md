@@ -2,7 +2,7 @@
 
 **Status:** 🧪 Testing / ✅ Works / ❌ Rejected / 📝 Paper trading / 💰 Live
 **Asset(s):** **Frequency:** **Type:** trend / mean reversion / carry / vol / event / options
-**Holdout starts:** YYYY-MM-DD (fixed before any testing) **Trials declared:** N
+**Date tested:** YYYY-MM-DD **Holdout starts:** YYYY-MM-DD (fixed before any testing) **Trials declared:** N
 
 ## Hypothesis
 Why should this make money? Who is on the other side, and why are they willing to lose?
@@ -19,7 +19,7 @@ Written before the first backtest.
 |---|---|---|
 
 ## Results
-Full report: [report.md](report.md)
+Full report: [results/report.md](results/report.md)
 
 | Check | Pass? |
 |---|---|
@@ -33,7 +33,7 @@ Full report: [report.md](report.md)
 | Survives 1-day delay | |
 | Alpha t-stat > 2 | |
 
-![equity](equity.png)
+![equity](results/equity.png)
 
 ## Verdict
 Keep, kill or iterate, and why.
