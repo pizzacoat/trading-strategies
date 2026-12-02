@@ -1,0 +1,50 @@
+check,value
+Weeks with valid z-scores (full),616
+Shock weeks (full),45
+  supply shocks (full),13
+  demand shocks (full),32
+"  supply, oil up / oil down (full)",6 / 7
+Weeks with valid z-scores (in-sample),308
+Shock weeks (in-sample),33
+  supply shocks (in-sample),6
+  demand shocks (in-sample),27
+"  supply, oil up / oil down (in-sample)",1 / 5
+Weeks with valid z-scores (holdout),308
+Shock weeks (holdout),12
+  supply shocks (holdout),7
+  demand shocks (holdout),5
+"  supply, oil up / oil down (holdout)",5 / 2
+First week with a valid z-score,2015-02-13
+% days in a position (full),0.0529
+% days in a position (in-sample),0.0383
+% days in a position (holdout),0.0748
+"Realised beta to ACWI, hedged, in-position days (full)",-0.083
+"Realised beta to ACWI, unhedged, in-position days (full)",-0.086
+"Realised beta to ACWI, hedged, all days (full)",-0.006
+"Realised beta to ACWI, hedged, in-position days (holdout)",-0.163
+"Realised beta to ACWI, unhedged, in-position days (holdout)",-0.192
+"Realised beta to ACWI, hedged, all days (holdout)",-0.012
+"Ex-ante portfolio beta, hedged (mean |beta|, in position)",0.0
+Average exporter leg gross weight when hedged (in position),0.609
+Leg beta below floor (days in position),0
+"50% cap binding, exporter leg (% of in-position days)",1.0
+"50% cap binding, importer leg (% of in-position days)",0.1066
+"50% cap binding, importer leg (% of all days)",0.0802
+Look-ahead test: max |weight diff| full vs truncated data (5 cut dates x 4 variants),0.0
+Look-ahead test passed,True
+Execution lag (lab.run),"weights at close t, filled at close t+1"
+"Total gross P&L, full period (sum of daily returns)",0.0411
+"Total trading costs, full period",0.0697
+  of which commission + spread,0.0081
+  of which square-root impact,0.0616
+"Median 20d ADV $M, EWC (holdout)",95.45
+"Median 20d ADV $M, NORW (holdout)",0.27
+"Median 20d ADV $M, INDA (holdout)",201.3
+"Median 20d ADV $M, EWJ (holdout)",378.58
+"Median 20d ADV $M, EWY (holdout)",233.29
+Holdout Sharpe with impact_k = 0 (diagnostic),-0.022
+"PBO diagnostic, flat = Sharpe 0: PBO",0.192
+"PBO diagnostic, flat = Sharpe 0: IS->OOS Sharpe slope",-0.627
+"PBO diagnostic, flat = Sharpe 0: mean OOS Sharpe of IS winner",-0.395
+Grid variants with positive in-sample Sharpe,0 / 36
+CL=F non-positive days forward-filled,2020-04-20

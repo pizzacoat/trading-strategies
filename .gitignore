@@ -6,3 +6,4 @@ venv/
 data/cache/
 .env
 .DS_Store
+**/data/cache/
